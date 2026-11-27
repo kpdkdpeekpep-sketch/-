@@ -15,7 +15,26 @@ const search = document.querySelector('#search');
 const viewer = document.querySelector('#viewer');
 const preview = document.querySelector('#preview');
 const download = document.querySelector('#download');
+const deletePhoto = document.querySelector('#delete-photo');
+const STORAGE_KEY = 'wallpaper-gallery-my-photos';
 let activeFilter = 'all';
+let currentItem = null;
+
+function readSavedPhotos() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+  catch { return []; }
+}
+
+function savePhotos() {
+  const photos = wallpapers.filter(item => item.mine);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(photos));
+  } catch {
+    alert('Фото слишком большое для сохранения в браузере.');
+  }
+}
+
+readSavedPhotos().reverse().forEach(photo => wallpapers.unshift(photo));
 
 function render() {
   const query = search.value.toLowerCase().trim();
@@ -24,26 +43,34 @@ function render() {
     item.name.toLowerCase().includes(query)
   );
 
-  gallery.innerHTML = visible.map((item, index) => `
-    <button class="card" data-index="${wallpapers.indexOf(item)}" aria-label="Открыть ${item.name}">
+  gallery.innerHTML = visible.map(item => `
+    <button class="card" data-id="${item.id || ''}" aria-label="Открыть ${item.name}">
       <img src="${item.url}" alt="${item.name}" loading="lazy">
+      ${item.mine ? '<span class="saved-badge">Сохранено</span>' : ''}
       <span class="card-info">
         <span class="card-title">${item.name}</span>
-        <span class="card-type">${item.category}</span>
+        <span class="card-type">${item.category === 'mine' ? 'моё фото' : item.category}</span>
       </span>
     </button>
-  `).join('') || '<p style="grid-column:1/-1;text-align:center;color:#999">Ничего не найдено</p>';
+  `).join('') || '<p class="empty-state">Ничего не найдено</p>';
 }
 
 function openWallpaper(item) {
+  currentItem = item;
   preview.src = item.url;
   download.href = item.url;
+  download.download = item.name.replace(/[^a-zа-яё0-9_-]/gi, '-') + '.jpg';
+  deletePhoto.hidden = !item.mine;
   viewer.showModal();
 }
 
 gallery.addEventListener('click', event => {
   const card = event.target.closest('.card');
-  if (card) openWallpaper(wallpapers[Number(card.dataset.index)]);
+  if (!card) return;
+  const item = card.dataset.id
+    ? wallpapers.find(photo => photo.id === card.dataset.id)
+    : wallpapers.find(photo => photo.url === card.querySelector('img').src);
+  if (item) openWallpaper(item);
 });
 
 document.querySelectorAll('.nav-btn').forEach(button => {
@@ -59,17 +86,47 @@ search.addEventListener('input', render);
 document.querySelector('.close').addEventListener('click', () => viewer.close());
 viewer.addEventListener('click', event => { if (event.target === viewer) viewer.close(); });
 
-document.querySelector('#upload').addEventListener('change', event => {
-  const file = event.target.files[0];
-  if (!file) return;
-  const url = URL.createObjectURL(file);
-  wallpapers.unshift({ name: file.name.replace(/\.[^.]+$/, ''), category: 'gradient', url });
+deletePhoto.addEventListener('click', () => {
+  if (!currentItem?.mine) return;
+  if (!confirm('Удалить это фото из сохранённых?')) return;
+  const index = wallpapers.indexOf(currentItem);
+  if (index >= 0) wallpapers.splice(index, 1);
+  savePhotos();
+  viewer.close();
+  render();
+});
+
+document.querySelector('#upload').addEventListener('change', async event => {
+  const files = [...event.target.files].filter(file => file.type.startsWith('image/'));
+  if (!files.length) return;
+
+  for (const file of files) {
+    if (file.size > 3 * 1024 * 1024) {
+      alert(`Файл «${file.name}» больше 3 МБ и не будет сохранён.`);
+      continue;
+    }
+    const url = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    wallpapers.unshift({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+      name: file.name.replace(/\.[^.]+$/, ''),
+      category: 'mine',
+      mine: true,
+      url
+    });
+  }
+
   activeFilter = 'all';
   document.querySelector('.nav-btn.active')?.classList.remove('active');
-  document.querySelector('[data-filter="all"]').classList.add('active');
+  document.querySelector('[data-filter="all"].nav-btn').classList.add('active');
   search.value = '';
+  savePhotos();
   render();
-  openWallpaper(wallpapers[0]);
+  if (files.length) openWallpaper(wallpapers[0]);
   event.target.value = '';
 });
 

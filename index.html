@@ -14,9 +14,10 @@
       <button class="nav-btn" data-filter="nature">Природа</button>
       <button class="nav-btn" data-filter="space">Космос</button>
       <button class="nav-btn" data-filter="gradient">Градиенты</button>
+      <button class="nav-btn" data-filter="mine">Мои</button>
     </nav>
-    <label class="upload-btn" for="upload">+ Загрузить</label>
-    <input id="upload" type="file" accept="image/*" hidden>
+    <label class="upload-btn" for="upload"><span>+</span> Загрузить</label>
+    <input id="upload" type="file" accept="image/*" multiple hidden>
   </header>
 
   <main>
@@ -36,7 +37,10 @@
   <dialog id="viewer">
     <button class="close" aria-label="Закрыть">×</button>
     <img id="preview" alt="Предпросмотр обоев">
-    <a id="download" class="download" download="wallpaper.jpg">Скачать обои</a>
+    <div class="viewer-actions">
+      <button id="delete-photo" class="delete-photo" type="button" hidden>Удалить</button>
+      <a id="download" class="download" download="wallpaper.jpg">Скачать обои</a>
+    </div>
   </dialog>
 
   <script src="script.js"></script>
